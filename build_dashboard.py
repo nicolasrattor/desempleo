@@ -37,7 +37,7 @@ XL   = os.environ.get("ENE_XLSX") or _ultimo_xlsx()
 OUT  = "dashboard_desempleo.html"
 REPO = "https://github.com/nicolasrattor/desempleo"
 # Fecha en que el INE publico el trimestre de referencia: se actualiza a mano cada vez.
-FECHA_PUB = os.environ.get("ENE_FECHA_PUB", "30 de septiembre de 2026")
+FECHA_PUB = os.environ.get("ENE_FECHA_PUB", "30 de diciembre de 2026")
 
 # ---------------------------------------------------------------- serie 2010-2026
 def serie_historica():
@@ -242,6 +242,10 @@ TXT.update({
     "N_1VEZ":     str(round(_pct("Condicion", "Busca"))),
     "PCT_FINCON": _es(_pct("Motivo_termino", "Fin del contrato")) + "%",
     "PCT_OCUP25": _es(_pct("Panel_situacion_2025", "Ocupado")) + "%",
+    "PCT_DESOC25": _es(sum(r["pct"] for r in D["Panel_situacion_2025"]["rows"]
+                           if r["cat"].startswith("Desocupado"))) + "%",
+    "PCT_FFT25":   _es(sum(r["pct"] for r in D["Panel_situacion_2025"]["rows"]
+                           if r["cat"].startswith("Fuera"))) + "%",
 })
 D.pop("_panel", None)
 DATA_JS = json.dumps(D, ensure_ascii=False)
@@ -454,7 +458,7 @@ section[hidden]{display:none}
   <p>La ENE reentrevista a cada persona doce meses después. Enlazando ambas olas se recupera algo que el corte transversal no puede
      mostrar: la situación laboral de las personas hoy desocupadas exactamente un año antes.</p></div>
   <div class="callout">Menos de la mitad —<b>__PCT_OCUP25__</b>— de quienes hoy están desocupados estaba ocupado hace un año.
-    Un <b>23%</b> ya estaba desocupado y un <b>31%</b> estaba fuera de la fuerza de trabajo.
+    Un <b>__PCT_DESOC25__</b> ya estaba desocupado y un <b>__PCT_FFT25__</b> estaba fuera de la fuerza de trabajo.
     El desempleo actual no es solo empleo perdido: también es desempleo que persiste y entrada al mercado laboral.</div>
   <div class="grid g2">
     <div class="card span"><h3>¿En qué situación estaban en MJJ 2025?</h3><p class="hint">% de las 1.086 personas desocupadas de 2026 enlazadas con 2025</p><div class="cw" style="height:210px"><canvas id="c_psit"></canvas></div></div>
