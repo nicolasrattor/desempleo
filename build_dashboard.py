@@ -138,6 +138,41 @@ def serie_profesional(desde=2020):
                           n=int(len(prof_d))))
     return filas
 
+# ------------------------------------- serie panel por sector: de donde vienen, en miles
+PANEL_SECT = {7: "Comercio", 6: "Construcción", 3: "Industria manufacturera",
+              14: "Serv. administrativos y de apoyo"}
+def serie_panel_sector(desde=2022):
+    """Personas desocupadas de cada trimestre movil que estaban ocupadas doce meses antes,
+    segun la rama de actividad de ese empleo (r_p_rev4cl_caenes de la ola anterior), en
+    miles. Replica el enlace del modulo panel del Excel (mismo idrph, mismo mes calendario,
+    mismo sexo, diferencia de edad de 0 a 2 anos). El peso de cada rama dentro de las
+    personas desocupadas enlazadas se ponderan con fact_cal del trimestre actual y se
+    multiplica por el total de personas desocupadas del trimestre."""
+    C = ["idrph", "activ", "sexo", "edad", "mes_encuesta", "fact_cal"]
+    fs = {tuple(int(x) for x in re.search(r"ano=(\d+)/mes_central=(\d+)", f).groups()): f
+          for f in glob.glob(f"{BASE}/ano=*/mes_central=*/part-0.parquet")}
+    filas = []
+    for (a, m) in sorted(fs):
+        if a < desde or (a - 1, m) not in fs:
+            continue
+        cur = pq.read_table(fs[(a, m)], columns=C).to_pandas()
+        cur = cur[cur.activ == 2]
+        prev = pq.read_table(fs[(a - 1, m)], columns=C + ["r_p_rev4cl_caenes"]).to_pandas()
+        prev = prev.rename(columns={c: c + "_p" for c in C if c != "idrph"})
+        p = cur.merge(prev, on="idrph")
+        p = p[(p.mes_encuesta == p.mes_encuesta_p) & (p.sexo == p.sexo_p) &
+              (p.edad - p.edad_p).between(0, 2)]
+        tot, D = p.fact_cal.sum(), cur.fact_cal.sum()
+        e = p[p.activ_p == 1]
+        fila = dict(a=a, m=m, n=int(len(p)))
+        for cod, nom in PANEL_SECT.items():
+            x = e[e.r_p_rev4cl_caenes == cod]
+            fila[f"s{cod}"] = round(x.fact_cal.sum() / tot * D / 1000, 1)
+            fila[f"c{cod}"] = int(len(x))
+        fila["ocu"] = round(e.fact_cal.sum() / tot * D / 1000, 1)
+        filas.append(fila)
+    return filas
+
 # ---------------------------------------------------------------- lectura del Excel
 def leer_excel():
     wb = openpyxl.load_workbook(XL)
@@ -195,6 +230,7 @@ D["serie"] = [dict(a=int(r.ano), m=int(r.mes_central),
               for r in s.itertuples()]
 D["serie_dur"] = [dict(lab=f"{MES[x['m']]} {x['a']}", **x) for x in serie_duracion()]
 D["serie_prof"] = [dict(lab=f"{MES[x['m']]} {x['a']}", **x) for x in serie_profesional()]
+D["serie_psect"] = [dict(lab=f"{MES[x['m']]} {x['a']}", **x) for x in serie_panel_sector()]
 
 # ------------------------------------------------- textos que dependen del trimestre
 _MESL = {1:"enero",2:"febrero",3:"marzo",4:"abril",5:"mayo",6:"junio",
@@ -242,10 +278,11 @@ TXT.update({
     "N_1VEZ":     str(round(_pct("Condicion", "Busca"))),
     "PCT_FINCON": _es(_pct("Motivo_termino", "Fin del contrato")) + "%",
     "PCT_OCUP25": _es(_pct("Panel_situacion_2025", "Ocupado")) + "%",
-    "PCT_DESOC25": _es(sum(r["pct"] for r in D["Panel_situacion_2025"]["rows"]
-                           if r["cat"].startswith("Desocupado"))) + "%",
-    "PCT_FFT25":   _es(sum(r["pct"] for r in D["Panel_situacion_2025"]["rows"]
-                           if r["cat"].startswith("Fuera"))) + "%",
+    "PCT_DES25":  str(round(_pct("Panel_situacion_2025", "Desocupado/a: cesante") +
+                            _pct("Panel_situacion_2025", "Desocupado/a: busca"))) + "%",
+    "PCT_FFT25":  str(round(_pct("Panel_situacion_2025", "Fuera de la fuerza de trabajo: fuerza") +
+                            _pct("Panel_situacion_2025", "Fuera de la fuerza de trabajo: resto"))) + "%",
+    "RAMA_CASOS": _es(sum(r["casos"] for r in D["Panel_rama_2025"]["rows"]), 0),
 })
 D.pop("_panel", None)
 DATA_JS = json.dumps(D, ensure_ascii=False)
@@ -458,11 +495,16 @@ section[hidden]{display:none}
   <p>La ENE reentrevista a cada persona doce meses después. Enlazando ambas olas se recupera algo que el corte transversal no puede
      mostrar: la situación laboral de las personas hoy desocupadas exactamente un año antes.</p></div>
   <div class="callout">Menos de la mitad —<b>__PCT_OCUP25__</b>— de quienes hoy están desocupados estaba ocupado hace un año.
-    Un <b>__PCT_DESOC25__</b> ya estaba desocupado y un <b>__PCT_FFT25__</b> estaba fuera de la fuerza de trabajo.
+    Un <b>__PCT_DES25__</b> ya estaba desocupado y un <b>__PCT_FFT25__</b> estaba fuera de la fuerza de trabajo.
     El desempleo actual no es solo empleo perdido: también es desempleo que persiste y entrada al mercado laboral.</div>
   <div class="grid g2">
-    <div class="card span"><h3>¿En qué situación estaban en MJJ 2025?</h3><p class="hint">% de las 1.086 personas desocupadas de 2026 enlazadas con 2025</p><div class="cw" style="height:210px"><canvas id="c_psit"></canvas></div></div>
-    <div class="card span"><h3>¿En qué sector trabajaban quienes sí estaban ocupados?</h3><p class="hint">Rama de actividad CAENES (CIIU Rev. 4 CL), 491 casos</p><div class="cw" style="height:340px"><canvas id="c_prama"></canvas></div></div>
+    <div class="card span"><h3>¿En qué situación estaban en __TRIM_PREV__?</h3><p class="hint">% de las __PANEL_CASOS__ personas desocupadas de __TRIM__ enlazadas con __TRIM_PREV__</p><div class="cw" style="height:210px"><canvas id="c_psit"></canvas></div></div>
+    <div class="card span"><h3>¿De qué sector vienen? Trimestre a trimestre</h3>
+      <p class="hint">Personas desocupadas de cada trimestre móvil que estaban ocupadas un año antes, según la rama de actividad de ese empleo, en miles. Los cuatro sectores principales, desde 2022.</p>
+      <div class="cw" style="height:320px"><canvas id="c_ppanel"></canvas></div>
+      <p class="caption" id="ppanelCaption"></p>
+    </div>
+    <div class="card span"><h3>¿En qué sector trabajaban quienes sí estaban ocupados?</h3><p class="hint">Rama de actividad CAENES (CIIU Rev. 4 CL), __RAMA_CASOS__ casos</p><div class="cw" style="height:340px"><canvas id="c_prama"></canvas></div></div>
     <div class="card"><h3>Tipo de contrato en 2025</h3><div id="t_pcon"></div></div>
     <div class="card"><h3>Categoría ocupacional en 2025</h3><div id="t_pcat"></div></div>
     <div class="card"><h3>Formalidad del empleo</h3><div id="t_pfor"></div><p class="hint" style="margin-top:10px">Referencia: la informalidad del total de personas ocupadas del país bordea el 28–29%.</p></div>
@@ -702,6 +744,31 @@ barH('c_psit', ps.map(r=>r.cat), ps.map(r=>r.pct), [A3,A2,A2,A4,A5]);
 const pr = D.Panel_rama_2025.rows.filter(r=>r.n>0).sort((a,b)=>b.pct-a.pct);
 barH('c_prama', pr.map(r=>r.cat.replace(/^[A-Z]{1,2}\\. /,'')), pr.map(r=>r.pct), A1);
 tabla('t_pcon','Panel_contrato_2025',{color:A1});
+{
+  const SP = D.serie_psect;
+  const def = [['s7','Comercio',A3],['s6','Construcción',A2],['s3','Industria manufacturera',A4],
+               ['s14','Serv. administrativos y de apoyo',A5]];
+  new Chart(document.getElementById('c_ppanel'),{type:'line',
+    data:{labels:SP.map(x=>x.lab),datasets:def.map(([k,l,c])=>({label:l,data:SP.map(x=>x[k]),
+      borderColor:c,backgroundColor:c,borderWidth:2.2,pointRadius:0,pointHoverRadius:4,tension:.25}))},
+    options:{...baseOpts,interaction:{mode:'index',intersect:false},
+     scales:{x:{grid:{display:false},border:{color:LINE},ticks:{maxTicksLimit:12,maxRotation:0}},
+             y:{beginAtZero:true,grid:{color:LINE},border:{display:false},ticks:{callback:v=>v+' mil'}}},
+     plugins:{...baseOpts.plugins,
+       legend:{display:true,position:'top',align:'start',
+               labels:{boxWidth:10,boxHeight:10,usePointStyle:true,pointStyle:'circle',padding:12}},
+       tooltip:{...baseOpts.plugins.tooltip,callbacks:{
+         label:c=>{const x=SP[c.dataIndex],k=def[c.datasetIndex][0];
+                   return def[c.datasetIndex][1]+': '+P(c.raw)+' mil ('+x['c'+k.slice(1)]+' casos)'}}}}}});
+  const u = SP[SP.length-1], a = SP.find(x=>x.a===u.a-1 && x.m===u.m);
+  const dif = k=>{const d=u[k]-a[k];return (d>=0?'+':'−')+P(Math.abs(d))+' mil'};
+  document.getElementById('ppanelCaption').innerHTML =
+    `En ${u.lab}, ${P(u.ocu)} mil personas desocupadas tenían empleo un año antes. Frente a ${a.lab}, ` +
+    `las que venían de comercio cambian ${dif('s7')}, de construcción ${dif('s6')}, de industria ${dif('s3')} y ` +
+    `de servicios administrativos ${dif('s14')}. Cada punto descansa en pocos casos muestrales ` +
+    `(entre ${Math.min(...SP.map(x=>x.c14))} y ${Math.max(...SP.map(x=>x.c7))} por sector y trimestre; ver el tooltip), ` +
+    `así que solo los movimientos sostenidos por varios trimestres deben leerse como señal.`;
+}
 tabla('t_pcat','Panel_categoria_2025',{sort:true,color:A1});
 tabla('t_pfor','Panel_formalidad_2025',{color:A2});
 tabla('t_psec','Panel_sector_inst_2025',{color:A3});
@@ -751,7 +818,7 @@ tabla('t_psec','Panel_sector_inst_2025',{color:A3});
 document.getElementById('notas').innerHTML = `<h3>Nota metodológica</h3>
 <p><b>Fuente.</b> Microdatos de la Encuesta Nacional de Empleo (ENE), Instituto Nacional de Estadísticas de Chile. El corte principal es el trimestre móvil __TRIM_LARGO__ (__CASOS_ENC__ personas encuestadas), publicado por el INE el __FECHA_PUB__. La serie histórica cubre todos los trimestres móviles disponibles desde 2010 hasta __TRIM__ (${S.length} trimestres).</p>
 <p><b>Definiciones.</b> Se considera desocupada a la persona sin empleo que buscó trabajo en las últimas cuatro semanas y está disponible para trabajar (marco conceptual de la OIT, 19ª CIET). Dentro de ese grupo se distingue a las personas cesantes, con experiencia laboral previa, de quienes buscan trabajo por primera vez. La tasa de desocupación es el cociente entre personas desocupadas y fuerza de trabajo. Todas las cifras de personas están expandidas con el factor trimestral <code>fact_cal</code>.</p>
-<p><b>Panel.</b> La ENE es un panel rotativo: cada persona se entrevista tres meses seguidos, sale de la muestra y vuelve doce meses después. El enlace entre __TRIM_PREV__ y __TRIM__ se hace por identificador de persona contra el mismo mes calendario, validando igual sexo y una diferencia de edad de cero a dos años. Quedan __PANEL_PARES__ pares válidos, de los cuales __PANEL_CASOS__ corresponden a personas desocupadas en __ANO__ (__PANEL_PCT__ del total). <b>La submuestra panel no tiene diseño muestral ni factores de expansión propios</b>: las cifras expandidas son solo indicativas, la distribución porcentual es la lectura recomendada y no corresponde presentarlas como estimaciones oficiales del INE.</p>
+<p><b>Panel.</b> La ENE es un panel rotativo: cada persona se entrevista tres meses seguidos, sale de la muestra y vuelve doce meses después. El enlace entre __TRIM_PREV__ y __TRIM__ se hace por identificador de persona contra el mismo mes calendario, validando igual sexo y una diferencia de edad de cero a dos años. Quedan __PANEL_PARES__ pares válidos, de los cuales __PANEL_CASOS__ corresponden a personas desocupadas en __ANO__ (__PANEL_PCT__ del total). <b>La submuestra panel no tiene diseño muestral ni factores de expansión propios</b>: las cifras expandidas son solo indicativas, la distribución porcentual es la lectura recomendada y no corresponde presentarlas como estimaciones oficiales del INE. La serie trimestral por sector repite el mismo enlace para cada trimestre móvil desde 2022 contra el mismo trimestre del año anterior: toma a las personas desocupadas que estaban ocupadas un año antes, las reparte según la rama de actividad de ese empleo y lleva ese reparto a miles multiplicándolo por el total de personas desocupadas del trimestre.</p>
 <p><b>Larga duración.</b> La serie trimestral de episodios de doce meses o más se construye desde los microdatos de cada trimestre móvil, no desde el corte de __TRIM__. La duración se calcula contra el mes y año que declara la persona: el inicio de la búsqueda (e6) para las personas desocupadas y el término del último empleo (e21, disponible desde el cuestionario de julio de 2020) para las cesantes. Una fracción variable de las respuestas entrega el año pero no el mes, así que la clasificación se resuelve por la brecha de años —mismo año, menos de doce meses; dos años o más, doce meses o más— y solo queda por imputar el caso de exactamente un año de diferencia sin mes declarado, al que se le asigna la proporción que corresponde suponiendo el mes uniforme dentro del año. Ese grupo pesa alrededor del 1% de la muestra, salvo entre diciembre de 2023 y diciembre de 2024, cuando una ola de no respuesta del mes en la pregunta e21 lo lleva hasta la mitad de las personas cesantes: el nivel de esa línea en ese tramo debe leerse con cautela. Como el procedimiento recupera casos que la tabla de tramos deja en "no declarado", y esos casos son sobre todo episodios largos, los porcentajes de la serie son algo más altos que los del tabulado transversal.</p>
 <p><b>Precisión.</b> Las columnas de casos muestrales se muestran junto a cada porcentaje porque en las desagregaciones más finas el número de observaciones es pequeño: conviene ser cauto con cualquier categoría bajo 50 casos. Los métodos de búsqueda son de respuesta múltiple, por lo que sus porcentajes no suman cien.</p>`;
 </script>

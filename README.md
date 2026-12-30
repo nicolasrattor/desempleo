@@ -22,7 +22,7 @@ ENE_ANIO=2026 ENE_MES=10 python3 build_xlsx.py
 python3 build_dashboard.py
 ```
 
-`ENE_MES` es el mes central del trimestre móvil (1 = DEF, 6 = MJJ, 7 = JJA…); sin esas variables `build_xlsx.py` usa el trimestre por defecto que trae escrito. `build_dashboard.py` toma solo el `desocupados_*.xlsx` más reciente de la carpeta y deriva de él todos los titulares y textos, así que no hay que editarlo al cambiar de trimestre; la única constante que sí se ajusta a mano es `FECHA_PUB`, la fecha en que el INE publicó el trimestre.
+`ENE_MES` es el mes central del trimestre móvil (1 = DEF, 6 = MJJ, 7 = JJA, 8 = JAS, 9 = ASO…); sin esas variables `build_xlsx.py` usa el trimestre por defecto que trae escrito. `build_dashboard.py` toma solo el `desocupados_*.xlsx` más reciente de la carpeta y deriva de él todos los titulares y textos, así que no hay que editarlo al cambiar de trimestre; la única constante que sí se ajusta a mano es `FECHA_PUB` (o la variable de entorno `ENE_FECHA_PUB`), la fecha en que el INE publicó el trimestre.
 
 R necesita `arrow`, `dplyr` y `openxlsx`; Python necesita `pandas`, `pyarrow` y `openpyxl`. Todos los comandos se ejecutan desde la raíz del repositorio.
 
@@ -30,7 +30,7 @@ R necesita `arrow`, `dplyr` y `openxlsx`; Python necesita `pandas`, `pyarrow` y 
 
 `desocupados_mjj2026.R` es el script de referencia, escrito en R con `arrow`, `dplyr` y `openxlsx`. Quedó fijado en el trimestre MJJ 2026, que fue el corte para el que se escribió; documenta la lógica de tabulación pero ya no es el que produce el archivo vigente.
 
-`desocupados_son2026.xlsx` es el producto vigente (se conservan también los cortes anteriores, `desocupados_jja2026.xlsx` y `desocupados_mjj2026.xlsx`): 24 hojas con todos los tabulados, con los porcentajes y las tasas escritos como fórmulas vivas para que recalculen si se edita algún insumo.
+`desocupados_son2026.xlsx` es el producto vigente (se conservan también `desocupados_aso2026.xlsx`, `desocupados_jas2026.xlsx`, `desocupados_jja2026.xlsx` y `desocupados_mjj2026.xlsx`, los cortes anteriores): 24 hojas con todos los tabulados, con los porcentajes y las tasas escritos como fórmulas vivas para que recalculen si se edita algún insumo.
 
 `build_xlsx.py` es un espejo en Python de la misma lógica. Existe porque el entorno donde se generó el archivo no tenía R instalado, y es lo que efectivamente construye los `.xlsx` versionados aquí. Está parametrizado por trimestre —`ENE_ANIO` y `ENE_MES` fijan el corte, el enlace panel con la ola de doce meses antes y todas las glosas del archivo—, de modo que actualizar a un trimestre nuevo no requiere tocar el código.
 
@@ -44,7 +44,7 @@ Todas las cifras de personas están expandidas con el factor trimestral `fact_ca
 
 ## Resultados principales del corte transversal
 
-En SON 2026 hay 1.008.358 personas desocupadas (4.322 casos muestrales) sobre una fuerza de trabajo de 10.442.412, lo que da una tasa de desocupación de 9,66%. De ellas, 911.129 son cesantes (90,4%) y 97.229 buscan trabajo por primera vez (9,6%). Estas cifras coinciden con las publicadas por el INE para el mismo trimestre: 9,7% nacional, 9,2% en hombres y 10,2% en mujeres. Es el primer retroceso de la tasa en casi un año —venía de 10,0% en ASO 2026— pero el movimiento es estacional: las personas desocupadas siguen por sobre el millón y crecen 16,6% en doce meses.
+En SON 2026 hay 1.008.358 personas desocupadas (4.322 casos muestrales) sobre una fuerza de trabajo de 10.442.412, lo que da una tasa de desocupación de 9,66%. De ellas, 911.129 son cesantes (90,4%) y 97.229 buscan trabajo por primera vez (9,6%). Por sexo, la tasa es 9,2% en hombres y 10,2% en mujeres. Es el primer retroceso de la tasa en casi un año —venía de 10,0% en ASO 2026— pero el movimiento es estacional: las personas desocupadas siguen por sobre el millón y crecen 16,6% en doce meses.
 
 Entre las personas cesantes, el motivo de término del último empleo más frecuente es el fin del contrato, proyecto, faena, temporada o reemplazo (55,6%), seguido del despido (21,2%) y la renuncia (14,0%). Dentro de los despidos, la reducción de personal explica casi tres cuartos de los casos (72,9%). Dentro de las renuncias el cuadro es mucho más repartido: cuidado de niños o de personas enfermas (23,1%), motivos de salud (12,8%), otra razón (12,4%) y mejorar la calidad de vida (12,0%).
 
@@ -80,7 +80,7 @@ El archivo abre con `Notas` (fuente, definiciones, variables y supuestos) y `Res
 
 Las hojas que se apoyan en una variable que particiona toda la fuerza de trabajo incluyen además la columna de tasa de desocupación. `Metodos_busqueda` es de respuesta múltiple, por lo que sus porcentajes no suman cien y el denominador es el total de personas desocupadas.
 
-La hoja `Provincia` merece una advertencia aparte. La ENE tiene representatividad regional, no provincial: la muestra no está diseñada para producir estimaciones a ese nivel y en 23 de las provincias tabuladas el número de casos de personas desocupadas es inferior a cincuenta, lo que deja tasas con un error muestral alto. Son cifras de elaboración propia, útiles como exploración pero no como estimaciones oficiales. En SON 2026 aparecen 51 de las 56 provincias del país: dos (Isla de Pascua y Palena) no forman parte de la muestra del trimestre y otras tres están en la muestra pero no registran personas desocupadas en ella. Ese recuento cambia de un trimestre a otro.
+La hoja `Provincia` merece una advertencia aparte. La ENE tiene representatividad regional, no provincial: la muestra no está diseñada para producir estimaciones a ese nivel y en más de la mitad de las provincias el número de casos de personas desocupadas es inferior a cincuenta, lo que deja tasas con un error muestral alto. Son cifras de elaboración propia, útiles como exploración pero no como estimaciones oficiales. Aparecen 51 de las 56 provincias del país: las restantes no forman parte de la muestra del trimestre o no registran personas desocupadas en ella.
 
 ## Dashboard
 
@@ -89,6 +89,8 @@ La hoja `Provincia` merece una advertencia aparte. La ENE tiene representativida
 La portada muestra la evolución conjunta de la tasa de desocupación y del número de personas desocupadas en los 201 trimestres móviles disponibles, desde EFM 2010 hasta SON 2026, con selectores de rango temporal. Bajo la portada hay una barra de pestañas: el contenido se organiza en cinco pestañas y solo una está visible a la vez, sin índice. Las cuatro primeras recorren los mismos tabulados del Excel —quiénes están desocupados (sexo, edad en tasa y en distribución, región, provincia, educación, nacionalidad, pueblo indígena, jefatura de hogar y condición), cuánto llevan buscando (una serie de larga duración desde 2020 más la duración de la búsqueda y de la cesantía, los métodos y la jornada buscada), por qué terminó su último empleo (motivo de término, de despido y de renuncia) y de dónde vienen según el módulo panel (situación en 2025, rama, contrato, categoría ocupacional, formalidad y sector institucional)— y la quinta es la nota metodológica.
 
 En la primera pestaña hay además una serie desde 2020 sobre las personas con educación profesional universitaria (CINE 2011, `cine11_1d` = 4, que excluye magíster y doctorado): una línea con su peso dentro del total de personas desocupadas y otra con la tasa de desocupación del propio grupo. Las dos juntas permiten distinguir el efecto de que el grupo haya crecido dentro de la fuerza de trabajo del efecto de que se desocupe más. Se calcula directamente desde los microdatos, expandido con `fact_cal`.
+
+En la cuarta pestaña, junto al corte del panel, hay una serie trimestral desde 2022 que repite el mismo enlace para cada trimestre móvil: el número de personas desocupadas (en miles) que estaban ocupadas un año antes, según la rama de actividad de ese empleo, para los cuatro sectores principales (comercio, construcción, industria manufacturera y servicios administrativos y de apoyo). Se calcula repartiendo a las personas desocupadas enlazadas según su situación y rama en la ola anterior, ponderando con `fact_cal` del trimestre actual, y multiplicando ese reparto por el total de personas desocupadas del trimestre. Cada punto descansa en entre una decena y algo más de cien casos muestrales por sector, así que solo los movimientos sostenidos deben leerse como señal.
 
 La serie de larga duración es un gráfico de dos líneas con el porcentaje de personas desocupadas que llevan doce meses o más buscando trabajo y el porcentaje de cesantes que llevan doce meses o más sin empleo, trimestre a trimestre desde 2020. Se calcula directamente desde los microdatos con la regla de brecha de años descrita más arriba, no desde el Excel.
 
